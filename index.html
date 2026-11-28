@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PlantGraph</title>
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="PlantGraph stores plant data as facts with their source and checks every new fact against the whole plant.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  /* Layout concept: the page is a drawing sheet. Drafting-film ground with a faint grid,
+     tag lettering in mono, a revision cloud for the one thing that needs attention,
+     and a title block as the footer. */
+  :root {
+    --paper: #edf1f0;        /* drafting film */
+    --sheet: #f8faf9;        /* raised panels */
+    --ink: #13212a;          /* line work and text */
+    --muted: #566870;
+    --rule: #c8d3d1;
+    --grid: rgba(19, 33, 42, 0.055);
+    --verified: #0b7a68;     /* accepted, trusted */
+    --verified-soft: #d7ece7;
+    --flag: #b85f00;         /* revision cloud: held for review */
+    --flag-soft: #f6e6d2;
+    --code-bg: #13212a;
+    --code-fg: #d9e6e2;
+    --display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+    --body: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --paper: #0e1619; --sheet: #142024; --ink: #e2ebe8; --muted: #93a6a8; --rule: #2a3a3f;
+      --grid: rgba(226, 235, 232, 0.045); --verified: #45c7ad; --verified-soft: #12332d;
+      --flag: #f0a443; --flag-soft: #3a2a14; --code-bg: #0a1113; --code-fg: #d9e6e2;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --paper: #0e1619; --sheet: #142024; --ink: #e2ebe8; --muted: #93a6a8; --rule: #2a3a3f;
+    --grid: rgba(226, 235, 232, 0.045); --verified: #45c7ad; --verified-soft: #12332d;
+    --flag: #f0a443; --flag-soft: #3a2a14; --code-bg: #0a1113; --code-fg: #d9e6e2;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    background-color: var(--paper);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--ink);
+    font: 16px/1.6 var(--body);
+  }
+  a { color: inherit; }
+  .wrap {
+    max-width: 1180px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  h1, h2, h3 { font-family: var(--display); font-stretch: 112%; line-height: 1.08; text-wrap: balance; margin: 0; }
+  h2 { font-size: clamp(28px, 4vw, 42px); font-weight: 750; letter-spacing: -0.01em; }
+  h3 { font-size: 19px; font-weight: 700; font-stretch: 105%; }
+  p { margin: 0; }
+  .eyebrow {
+    font: 600 12px/1 var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted);
+    display: flex; gap: 10px; align-items: center;
+  }
+  .eyebrow::before { content: ""; width: 18px; height: 2px; background: currentColor; }
+  .lede { font-size: 18px; color: var(--muted); max-width: 62ch; }
+  .tag { font-family: var(--mono); font-weight: 600; letter-spacing: 0.02em; }
+  :focus-visible { outline: 2px solid var(--verified); outline-offset: 3px; }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 3px;
+    font: 600 15px/1 var(--body); text-decoration: none; border: 1.5px solid var(--ink);
+    background: var(--ink); color: var(--paper); cursor: pointer;
+  }
+  .btn.line { background: transparent; color: var(--ink); }
+  .btn:hover { transform: translateY(-1px); }
+
+  .site-foot { border-top: 1px solid var(--rule); font-size: 14px; color: var(--muted); }
+  .site-foot .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; padding-block: 22px; }
+  .site-foot span { display: inline-flex; align-items: center; gap: 8px; }
+  .site-foot a { color: var(--ink); }
+
+  /* ---------- top bar */
+  .top { border-bottom: 1px solid var(--rule); }
+  .top .wrap { display: flex; align-items: center; gap: 24px; padding-block: 16px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 800 20px/1 var(--display); font-stretch: 118%; }
+  .brand img { width: 36px; height: 30px; object-fit: contain; }
+  .top nav { display: flex; gap: 22px; margin-left: auto; flex-wrap: wrap; }
+  .top nav a { text-decoration: none; color: var(--muted); font-size: 15px; }
+  .top nav a:hover { color: var(--ink); }
+  .top .account { display: flex; align-items: center; gap: 16px; }
+  .top .account .signin { color: var(--ink); font-weight: 600; text-decoration: none; font-size: 15px; }
+  .top .account .signin:hover { text-decoration: underline; }
+  .btn.small { padding: 9px 14px; font-size: 14px; }
+  @media (max-width: 720px) { .top nav { display: none; } .top .account { margin-left: auto; } }
+
+  /* ---------- hero */
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center; padding-block: 64px 56px; }
+  .hero h1 { font-size: clamp(38px, 6vw, 68px); font-weight: 800; font-stretch: 116%; letter-spacing: -0.02em; margin: 18px 0 20px; }
+  .hero h1 em { font-style: normal; color: var(--verified); }
+  .hero .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+  .hero .signin-line { font-size: 14px; color: var(--muted); margin-top: 14px; }
+  .hero .signin-line a { color: var(--verified); font-weight: 600; }
+  .sheet {
+    background: var(--sheet); border: 1.5px solid var(--ink); position: relative; padding: 14px;
+    box-shadow: 8px 8px 0 var(--rule);
+  }
+  .sheet .corner { position: absolute; font: 500 10px/1 var(--mono); color: var(--muted); letter-spacing: 0.1em; }
+  .pid { width: 100%; height: auto; display: block; }
+  .pid .pipe { stroke: var(--ink); stroke-width: 2.2; fill: none; }
+  .pid .equip { stroke: var(--ink); stroke-width: 2.2; fill: var(--sheet); }
+  .pid .thin { stroke: var(--ink); stroke-width: 1.2; fill: none; stroke-dasharray: 4 4; }
+  .pid text { fill: var(--ink); font: 600 12px var(--mono); }
+  .pid .note { fill: var(--muted); font: 500 10.5px var(--mono); }
+  .pid .ok { fill: var(--verified); font: 600 10.5px var(--mono); }
+  .pid .bad { fill: var(--flag); font: 600 10.5px var(--mono); }
+  .pid .cloud { fill: none; stroke: var(--flag); stroke-width: 2; }
+  .pid .flow { fill: var(--ink); }
+  @media (prefers-reduced-motion: no-preference) {
+    .pid .cloud { animation: breathe 2.8s ease-in-out infinite; transform-origin: 428px 99px; }
+    @keyframes breathe { 50% { opacity: 0.45; } }
+  }
+  .held {
+    display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px;
+    background: var(--flag-soft); border-left: 3px solid var(--flag); font-size: 14px;
+  }
+  .held b { color: var(--flag); font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; white-space: nowrap; padding-top: 2px; }
+
+  /* ---------- sections */
+  section { padding-block: 72px; border-top: 1px solid var(--rule); }
+  .head { display: grid; gap: 14px; margin-bottom: 40px; max-width: 760px; }
+
+  /* the fact */
+  .anatomy { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+  .fact { background: var(--sheet); border: 1.5px solid var(--ink); font-family: var(--mono); font-size: 14px; }
+  .fact .row { display: grid; grid-template-columns: 150px minmax(0, 1fr); border-bottom: 1px solid var(--rule); }
+  .fact .row:last-child { border-bottom: 0; }
+  .fact .row > * { padding: 10px 14px; min-width: 0; overflow-wrap: anywhere; }
+  .fact .k { color: var(--muted); font-size: 11.5px; letter-spacing: 0.08em; text-transform: uppercase; border-right: 1px solid var(--rule); padding-top: 12px; }
+  .fact .big { font-size: 22px; font-weight: 600; }
+  .fact .title { background: var(--ink); color: var(--paper); display: flex; justify-content: space-between; gap: 10px; padding: 9px 14px; font-size: 12px; letter-spacing: 0.08em; flex-wrap: wrap; }
+  .points { display: grid; gap: 22px; }
+  .points div { display: grid; gap: 4px; padding-left: 16px; border-left: 2px solid var(--rule); }
+  .points p { color: var(--muted); }
+
+  /* pipeline */
+  .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; counter-reset: s; border: 1.5px solid var(--ink); background: var(--sheet); }
+  .steps li { list-style: none; padding: 20px 18px 22px; border-right: 1px solid var(--rule); position: relative; counter-increment: s; min-width: 0; }
+  .steps li:last-child { border-right: 0; background: var(--verified-soft); }
+  .steps li::before { content: counter(s, decimal-leading-zero); font: 600 12px var(--mono); color: var(--muted); display: block; margin-bottom: 14px; }
+  .steps h3 { font-size: 17px; margin-bottom: 6px; }
+  .steps p { font-size: 14px; color: var(--muted); }
+  .steps { padding: 0; margin: 0; }
+
+  /* receipt demo */
+  .demo { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 0; border: 1.5px solid var(--ink); background: var(--sheet); }
+  .docs { display: grid; align-content: start; border-right: 1px solid var(--rule); }
+  .docs button {
+    text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--rule); padding: 16px 18px;
+    font: inherit; color: var(--ink); cursor: pointer; display: grid; gap: 3px;
+  }
+  .docs button span { font: 500 12px var(--mono); color: var(--muted); }
+  .docs button[aria-selected="true"] { background: var(--paper); box-shadow: inset 3px 0 0 var(--ink); }
+  .receipt { padding: 22px 24px; min-width: 0; }
+  .receipt .sum { font: 500 13px var(--mono); color: var(--muted); margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .line-item { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; padding: 11px 0; border-top: 1px dashed var(--rule); font-size: 15px; }
+  .chip { font: 600 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 7px; border-radius: 2px; justify-self: start; align-self: start; white-space: nowrap; }
+  .c-accepted, .c-confirmed, .c-cleared { background: var(--verified-soft); color: var(--verified); }
+  .c-conflict { background: var(--flag-soft); color: var(--flag); }
+  .c-warning, .c-refused { background: var(--paper); color: var(--muted); border: 1px solid var(--rule); }
+  .demo-note { font-size: 13px; color: var(--muted); margin-top: 12px; }
+
+  /* capabilities */
+  .caps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px; }
+  .cap-group { display: grid; gap: 16px; align-content: start; min-width: 0; }
+  .cap-group > h3 { font-size: 13px; font-family: var(--mono); font-stretch: 100%; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); }
+  .cap { display: grid; gap: 4px; }
+  .cap b { font-weight: 600; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .cap p { font-size: 14.5px; color: var(--muted); }
+  .soon { font: 600 10px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--rule); padding: 3px 5px; border-radius: 2px; }
+
+  /* ways to use */
+  .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+  .way { background: var(--sheet); border: 1.5px solid var(--ink); display: grid; grid-template-rows: auto auto 1fr auto; min-width: 0; }
+  .way.main { box-shadow: 8px 8px 0 var(--verified-soft); }
+  .way header { padding: 20px 22px 0; display: grid; gap: 8px; }
+  .way .kind { font: 600 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--verified); }
+  .way h3 { font-size: 26px; font-stretch: 115%; }
+  .way .for { padding: 6px 22px 0; color: var(--muted); font-size: 15px; }
+  .way .body { padding: 18px 22px; display: grid; gap: 16px; align-content: start; min-width: 0; }
+  .way ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 15px; }
+  .way li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; }
+  .way li::before { content: ""; width: 9px; height: 9px; margin-top: 8px; border: 1.5px solid var(--verified); transform: rotate(45deg); }
+  .way footer { padding: 0 22px 22px; }
+  .way footer .btn { width: 100%; justify-content: center; }
+  pre.code {
+    margin: 0; background: var(--code-bg); color: var(--code-fg); font: 12.5px/1.55 var(--mono);
+    padding: 14px 16px; overflow-x: auto; border-radius: 2px;
+  }
+  pre.code .c { color: #8fa7a3; }
+  pre.code .s { color: #7fd8c3; }
+  pre.code .w { color: #f2b25c; }
+  .mock { border: 1px solid var(--rule); background: var(--paper); font-size: 12px; }
+  .mock .bar { display: flex; justify-content: space-between; padding: 7px 10px; border-bottom: 1px solid var(--rule); font: 500 11px var(--mono); color: var(--muted); }
+  .mock .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--rule); }
+  .mock .tiles div { background: var(--sheet); padding: 9px 10px; }
+  .mock .tiles b { display: block; font: 700 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+  .mock .tiles span { color: var(--muted); font-size: 11px; }
+  .mock .flagrow { padding: 8px 10px; border-top: 1px solid var(--rule); display: flex; gap: 8px; align-items: center; }
+  .mock .ex { font: 500 10px var(--mono); color: var(--muted); padding: 6px 10px; border-top: 1px solid var(--rule); }
+  .ent { display: grid; gap: 10px; }
+  .ent div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid var(--rule); background: var(--paper); font-size: 14px; }
+  .ent span { font: 500 12px var(--mono); color: var(--muted); text-align: right; }
+  .lede.early { font-size: 15px; margin-top: 10px; padding-left: 10px; border-left: 3px solid var(--flag); }
+  .same { margin-top: 22px; font-size: 15px; color: var(--muted); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  /* trust */
+  .trust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1.5px solid var(--ink); background: var(--sheet); }
+  .trust div { padding: 22px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; gap: 6px; align-content: start; min-width: 0; }
+  .trust div:nth-child(3n) { border-right: 0; }
+  .trust div:nth-last-child(-n + 3) { border-bottom: 0; }
+  .trust p { font-size: 14.5px; color: var(--muted); }
+  .standards { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; align-items: center; }
+  .standards span.std { font: 600 13px var(--mono); border: 1.5px solid var(--ink); padding: 7px 11px; letter-spacing: 0.04em; }
+
+  /* closing + title block */
+  .close .wrap { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 40px; align-items: end; }
+  .close h2 { font-size: clamp(30px, 4.6vw, 52px); }
+  .close .actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+  .titleblock { padding-block: 0 40px; }
+  .tb { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; border: 1.5px solid var(--ink); background: var(--sheet); font-family: var(--mono); }
+  .tb > div { padding: 10px 12px; border-right: 1px solid var(--rule); min-width: 0; }
+  .tb > div:last-child { border-right: 0; }
+  .tb small { display: block; font-size: 10px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+  .tb strong { font-size: 13px; font-weight: 600; }
+
+  @media (max-width: 960px) {
+    .hero .wrap, .anatomy, .close .wrap { grid-template-columns: minmax(0, 1fr); }
+    .caps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ways { grid-template-columns: minmax(0, 1fr); }
+    .steps { grid-template-columns: minmax(0, 1fr); }
+    .steps li { border-right: 0; border-bottom: 1px solid var(--rule); }
+    .steps li:last-child { border-bottom: 0; }
+    .close .actions { justify-content: flex-start; }
+  }
+  @media (max-width: 720px) {
+    .demo { grid-template-columns: minmax(0, 1fr); }
+    .docs { border-right: 0; border-bottom: 1px solid var(--rule); }
+    .trust { grid-template-columns: minmax(0, 1fr); }
+    .trust div { border-right: 0; border-bottom: 1px solid var(--rule) !important; }
+    .trust div:last-child { border-bottom: 0 !important; }
+    .tb { grid-template-columns: 1fr 1fr; }
+    .tb > div { border-bottom: 1px solid var(--rule); }
+    .tb > div:first-child { grid-column: 1 / -1; }
+    .top nav { display: none; }
+  }
+  @media (max-width: 520px) {
+    .caps { grid-template-columns: minmax(0, 1fr); }
+    .fact .row { grid-template-columns: 110px minmax(0, 1fr); }
+    .line-item { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    section { padding-block: 56px; }
+  }
+</style></head><body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="PlantGraph home">
+      <img src="brand/logo.png" alt="" width="36" height="30">
+      PlantGraph
+    </a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#ways">Ways to use it</a>
+      <a href="#trust">Security</a>
+    </nav>
+    <div class="account">
+      <a class="btn small" href="mailto:support@barrix.io?subject=PlantGraph%20early%20access">Request early access</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Process plant data, verified</p>
+        <h1>The plant database that <em>checks every fact.</em></h1>
+        <p class="lede">PlantGraph stores your P&amp;IDs, datasheets and line lists as facts, each with its source. Every new fact is checked against the whole plant before anyone relies on it.</p>
+        <div class="actions">
+          <a class="btn" href="mailto:support@barrix.io?subject=PlantGraph%20early%20access">Request early access</a>
+          <a class="btn line" href="#demo">See a check run</a>
+        </div>
+        <p class="signin-line">Early access: write to <a href="mailto:support@barrix.io?subject=PlantGraph%20early%20access">support@barrix.io</a> and bring one unit.</p>
+      </div>
+
+      <figure class="sheet" style="margin:0">
+        <span class="corner" style="top:6px;left:8px">A</span>
+        <span class="corner" style="top:6px;right:8px">UNIT 100 · P&amp;ID 100-001 REV D</span>
+        <svg class="pid" viewBox="0 0 560 360" role="img" aria-label="A small P&amp;ID: pump P-101 feeds vessel V-101 through line 6-inch P-1001. Relief valve PSV-101 protects V-101 and is circled because its set pressure is above the vessel's MAWP.">
+          <!-- pump -->
+          <circle class="equip" cx="86" cy="268" r="28"/>
+          <path class="pipe" d="M86 240 L112 254"/>
+          <text x="58" y="320">P-101</text>
+          <text class="note" x="44" y="336">pump</text>
+          <!-- line 6"-P-1001 -->
+          <path class="pipe" d="M86 240 L86 178 L292 178"/>
+          <path class="flow" d="M200 172 L212 178 L200 184 Z"/>
+          <text x="118" y="168">6"-P-1001</text>
+          <text class="ok" x="118" y="198">6 in · P&amp;ID ✓</text>
+          <!-- vessel -->
+          <rect class="equip" x="292" y="108" width="84" height="196" rx="42"/>
+          <text x="306" y="214">V-101</text>
+          <text class="ok" x="392" y="236">MAWP 10 barg</text>
+          <text class="note" x="392" y="250">Equipment list rev A</text>
+          <!-- PI-101 -->
+          <path class="thin" d="M292 262 L246 262"/>
+          <circle class="equip" cx="228" cy="262" r="18"/>
+          <path class="pipe" d="M210 262 L246 262" style="stroke-width:1.2"/>
+          <text x="217" y="258" style="font-size:9.5px">PI</text>
+          <text x="214" y="274" style="font-size:9.5px">101</text>
+          <!-- outlet to E-101 -->
+          <path class="pipe" d="M334 304 L334 330 L470 330 L470 300"/>
+          <path class="flow" d="M410 324 L422 330 L410 336 Z"/>
+          <text class="note" x="350" y="350">4"-P-1002 → E-101</text>
+          <circle class="equip" cx="470" cy="278" r="22"/>
+          <path class="pipe" d="M452 278 L460 270 L468 286 L476 270 L484 286 L488 278" style="stroke-width:1.6"/>
+          <!-- PSV-101 on top of the vessel -->
+          <path class="pipe" d="M334 108 L334 86"/>
+          <path class="equip" d="M322 86 L346 86 L334 66 Z"/>
+          <path class="equip" d="M334 66 L354 54 L354 78 Z"/>
+          <path class="pipe" d="M354 66 L444 66"/>
+          <path class="pipe" d="M334 66 L334 50" style="stroke-width:1.4"/>
+          <path class="pipe" d="M326 50 L342 50" style="stroke-width:1.4"/>
+          <text x="440" y="58" class="note">TO FLARE</text>
+          <text x="262" y="40">PSV-101</text>
+          <text class="bad" x="380" y="96">SET 12 barg</text>
+          <text class="note" x="380" y="110">datasheet rev C p.3</text>
+          <path class="cloud" id="cloud" d=""/>
+        </svg>
+        <figcaption class="held">
+          <b>HELD</b>
+          <span><span class="tag">PSV-101</span> is set at 12 barg, above the 10 barg MAWP of <span class="tag">V-101</span>. The new value waits for an engineer's decision. Two documents disagree, and both are kept.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">The idea</p>
+        <h2>Every value carries its own proof.</h2>
+        <p class="lede">A spreadsheet cell holds "12". PlantGraph holds a fact: what it is about, the value with its unit, where it came from, who entered it, and when it was true.</p>
+      </div>
+      <div class="anatomy">
+        <div class="fact" aria-label="Anatomy of one fact">
+          <div class="title"><span>FACT 01J9Z…7Q</span><span>ACCEPTED</span></div>
+          <div class="row"><span class="k">Thing</span><span>PSV-101 · relief valve</span></div>
+          <div class="row"><span class="k">Property</span><span>set_pressure</span></div>
+          <div class="row"><span class="k">Value</span><span class="big">12 barg</span></div>
+          <div class="row"><span class="k">Source</span><span>PSV-101 datasheet · rev C · page 3</span></div>
+          <div class="row"><span class="k">Entered by</span><span>Vendor import · confidence 95%</span></div>
+          <div class="row"><span class="k">True from</span><span>2025-03-01</span></div>
+          <div class="row"><span class="k">Recorded</span><span>2026-11-28 10:41 UTC</span></div>
+          <div class="row"><span class="k">Checked by</span><span>PSV_SET_ABOVE_MAWP v1 · ASME VIII, API 520</span></div>
+        </div>
+        <div class="points">
+          <div><h3>Nothing is overwritten</h3><p>A change adds a new fact and keeps the old one. Ask what the plant looked like at commissioning, or what you believed on the day of an incident.</p></div>
+          <div><h3>Units are part of the value</h3><p>140 psig, 9.65 barg and 965 kPa(g) are compared as the same pressure. A number without a unit is refused.</p></div>
+          <div><h3>One tag, one thing</h3><p>V-0101, V101 and v-101 on three documents are recognised as one vessel, so all their facts meet in one place.</p></div>
+          <div><h3>Links are facts too</h3><p>"PSV-101 protects V-101" is stored with its source like any value. That is what lets the system follow the plant from pump to flare.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">From documents to a trusted core</p>
+        <h2>Nothing reaches the core unchecked.</h2>
+      </div>
+      <ol class="steps">
+        <li><h3>Read</h3><p>An import, a partner's AI extraction, or an engineer's entry sends a batch of claims.</p></li>
+        <li><h3>Turn into facts</h3><p>Each claim becomes a fact with its source, unit and tag matched to the plant.</p></li>
+        <li><h3>Check</h3><p>The engine checks only what the batch touches and its neighbours, so it stays fast as the plant grows.</p></li>
+        <li><h3>Review</h3><p>Clean facts pass. Conflicts wait for an engineer, who decides and records why.</p></li>
+        <li><h3>Trusted core</h3><p>The core holds checked facts only, so every answer can be traced to its proof.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">A check, step by step</p>
+        <h2>Four documents arrive. Here is each receipt.</h2>
+        <p class="lede">Every batch gets a receipt: what was accepted, what waits and why, what was refused, and what another source confirmed.</p>
+      </div>
+      <div class="demo">
+        <div class="docs" role="tablist" aria-label="Documents sent in">
+          <button role="tab" id="doc-0" aria-selected="true" data-doc="0">Equipment list<span>rev A · import · 14 claims</span></button>
+          <button role="tab" id="doc-1" aria-selected="false" data-doc="1">P&amp;ID 100-001<span>rev D · partner AI · 10 claims</span></button>
+          <button role="tab" id="doc-2" aria-selected="false" data-doc="2">Line list<span>rev B · import · 4 claims</span></button>
+          <button role="tab" id="doc-3" aria-selected="false" data-doc="3">PSV-101 datasheet<span>rev C · vendor · 2 claims</span></button>
+        </div>
+        <div class="receipt" role="tabpanel" id="receipt" aria-live="polite"></div>
+      </div>
+      <p class="demo-note">Receipts from the working prototype, loaded with a four-document demo unit.</p>
+    </div>
+  </section>
+
+  <section id="capabilities">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Capabilities</p>
+        <h2>Store it, check it, understand it, connect it.</h2>
+      </div>
+      <div class="caps">
+        <div class="cap-group">
+          <h3>Store</h3>
+          <div class="cap"><b>Facts with proof</b><p>Source document, revision, page, author, method and confidence on every value.</p></div>
+          <div class="cap"><b>Two clocks</b><p>When it was true in the plant, and when it was recorded. Time travel on any item.</p></div>
+          <div class="cap"><b>Units and tags</b><p>Values compared across units; tag spellings matched to one item.</p></div>
+          <div class="cap"><b>Tamper-evident ledger <span class="soon">In development</span></b><p>Each record sealed to the one before, so any later change shows.</p></div>
+        </div>
+        <div class="cap-group">
+          <h3>Check</h3>
+          <div class="cap"><b>Sources that disagree</b><p>P&amp;ID says 6 in, line list says 4 in: both kept, one conflict raised.</p></div>
+          <div class="cap"><b>Engineering rules</b><p>Relief set above MAWP, design pressure above MAWP, lines with no end, valves that protect nothing.</p></div>
+          <div class="cap"><b>Review desk</b><p>Keep one source, accept with a reason, or reject. Every decision is named and dated.</p></div>
+          <div class="cap"><b>Rule library <span class="soon">In development</span></b><p>Line class against conditions, materials against fluid, relief paths and isolation.</p></div>
+        </div>
+        <div class="cap-group">
+          <h3>Understand</h3>
+          <div class="cap"><b>Connections</b><p>Everything linked to an item, steps away in either direction.</p></div>
+          <div class="cap"><b>Impact of a change <span class="soon">In development</span></b><p>Change a valve and see every item, rule and document it touches.</p></div>
+          <div class="cap"><b>Derived engineering <span class="soon">In development</span></b><p>HAZOP nodes, isolation envelopes and inventories worked out from the plant itself.</p></div>
+          <div class="cap"><b>Data quality score <span class="soon">In development</span></b><p>How complete, consistent and current each unit's data is.</p></div>
+        </div>
+        <div class="cap-group">
+          <h3>Connect</h3>
+          <div class="cap"><b>API with receipts</b><p>Send claims, read checked facts back, with sources on every answer.</p></div>
+          <div class="cap"><b>AI connector (MCP) <span class="soon">In development</span></b><p>Any AI agent can ask "what protects V-101?" and get a sourced answer.</p></div>
+          <div class="cap"><b>Change alerts <span class="soon">In development</span></b><p>Webhooks tell your system when something changes in a unit.</p></div>
+          <div class="cap"><b>Open standards <span class="soon">In development</span></b><p>Import and export DEXPI, CFIHOS and Excel. Your data leaves whenever you want.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ways">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Ways to use it</p>
+        <h2>Plug it into your system, or work in ours.</h2>
+        <p class="lede">Pick what fits. All three run on the same API, the same checks and the same data, so you can move between them without moving anything.</p>
+        <p class="lede early">Early access: we are working with the first teams now, and not every feature below is ready yet.</p>
+      </div>
+      <div class="ways">
+        <article class="way">
+          <header><span class="kind">API only</span><h3>Connect</h3></header>
+          <p class="for">For software houses, AI extraction start-ups and companies with their own systems.</p>
+          <div class="body">
+            <pre class="code" aria-label="Example API call"><span class="c"># send what your tool extracted</span>
+POST /v1/plants/unit-100/claims
+X-API-Key: pgk_live_…
+{ <span class="s">"tag"</span>: <span class="s">"PSV-101"</span>,
+  <span class="s">"property"</span>: <span class="s">"set_pressure"</span>,
+  <span class="s">"value"</span>: 12, <span class="s">"unit"</span>: <span class="s">"barg"</span> }
+
+<span class="c"># receipt</span>
+<span class="w">1 waiting · conflict #5 · PSV above MAWP</span></pre>
+            <ul>
+              <li>API keys per system, with scopes and expiry</li>
+              <li>A receipt for every batch, with reasons</li>
+              <li>Change alerts and the AI connector</li>
+              <li>Python and TypeScript libraries</li>
+              <li>No screens or seats needed</li>
+            </ul>
+          </div>
+          <footer><a class="btn line" href="mailto:support@barrix.io?subject=PlantGraph%20API%20early%20access">Ask for API access</a></footer>
+        </article>
+
+        <article class="way main">
+          <header><span class="kind">Accounts, dashboard and desktop</span><h3>Workspace</h3></header>
+          <p class="for">For operators, EPC contractors and engineering teams who want to work in PlantGraph.</p>
+          <div class="body">
+            <div class="mock" aria-label="Example workspace dashboard">
+              <div class="bar"><span>Unit 100 · Dashboard</span><span>3 users online</span></div>
+              <div class="tiles">
+                <div><b>1,248</b><span>facts</span></div>
+                <div><b>2</b><span>to review</span></div>
+                <div><b>94%</b><span>quality</span></div>
+              </div>
+              <div class="flagrow"><span class="chip c-conflict">Conflict</span><span>PSV-101 set above V-101 MAWP</span></div>
+              <div class="flagrow"><span class="chip c-confirmed">Confirmed</span><span>4"-P-1002 size, 2 sources</span></div>
+              <div class="ex">Example figures</div>
+            </div>
+            <ul>
+              <li>Company account with users, teams and roles</li>
+              <li>Dashboard per plant and unit</li>
+              <li>Plant browser, history and time travel</li>
+              <li>Review desk for conflicts</li>
+              <li>Imports by drag and drop</li>
+              <li>The API included</li>
+            </ul>
+          </div>
+          <footer><a class="btn" href="mailto:support@barrix.io?subject=PlantGraph%20early%20access">Ask for a workspace</a></footer>
+        </article>
+
+        <article class="way">
+          <header><span class="kind">For large operators</span><h3>Enterprise</h3></header>
+          <p class="for">For companies with many sites, strict IT rules or regulators to answer to.</p>
+          <div class="body">
+            <div class="ent">
+              <div>Single sign-on<span>SAML / OIDC</span></div>
+              <div>Data region<span>UK · EU · US</span></div>
+              <div>Dedicated instance<span>own database</span></div>
+              <div>Audit export<span>to your security tools</span></div>
+              <div>Support terms<span>agreed uptime</span></div>
+            </div>
+            <ul>
+              <li>Everything in Workspace</li>
+              <li>Partner access you grant and revoke per plant</li>
+              <li>Full export at any time</li>
+            </ul>
+          </div>
+          <footer><a class="btn line" href="mailto:support@barrix.io?subject=PlantGraph%20Enterprise">Talk to us</a></footer>
+        </article>
+      </div>
+      <p class="same"><span class="chip c-accepted">One platform</span>Start with the API and add a Workspace later, or the other way round. Your facts, history and decisions stay where they are.</p>
+    </div>
+  </section>
+
+  <section id="trust">
+    <div class="wrap">
+      <div class="head">
+        <p class="eyebrow">Security and ownership</p>
+        <h2>Your plant data stays yours.</h2>
+        <p class="lede early">PlantGraph is in early access. This is how the platform is designed; some of it is still being built. Ask us what is ready today.</p>
+      </div>
+      <div class="trust">
+        <div><h3>Walled per company</h3><p>Isolation is enforced by the database itself, not only by the code. Another company's request finds nothing.</p></div>
+        <div><h3>Tamper-evident</h3><p>Facts are never edited or deleted, and each record is sealed to the one before it.</p></div>
+        <div><h3>Every access logged</h3><p>Who read or changed what, and when, including every partner system.</p></div>
+        <div><h3>Sign-in you control</h3><p>Multi-factor sign-in, and single sign-on with your own provider.</p></div>
+        <div><h3>Learning only with consent</h3><p>Your plant never teaches anyone else's unless you switch it on. It starts switched off.</p></div>
+        <div><h3>No lock-in</h3><p>Export a whole plant with its history in an open format, whenever you like.</p></div>
+      </div>
+      <div class="standards" aria-label="Standards">
+        <span class="muted" style="color:var(--muted);font-size:14px">Built to work with</span>
+        <span class="std">DEXPI</span><span class="std">CFIHOS</span><span class="std">ISO 15926</span><span class="std">API 520</span><span class="std">ASME VIII</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="close" id="close">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">Early access</p>
+        <h2 style="margin-top:14px">Bring one unit. See what your documents disagree on.</h2>
+      </div>
+      <div class="actions">
+        <a class="btn" href="mailto:support@barrix.io?subject=PlantGraph%20early%20access">Request early access</a>
+        <a class="btn line" href="#demo">Replay the check</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="titleblock">
+    <div class="wrap">
+      <div class="tb" aria-label="Title block">
+        <div><small>Project</small><strong>PlantGraph · facts with proof</strong></div>
+        <div><small>Doc no.</small><strong>PG-000-HOME</strong></div>
+        <div><small>Rev</small><strong>A</strong></div>
+        <div><small>Status</small><strong>Early access</strong></div>
+        <div><small>Sheet</small><strong>1 of 1</strong></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <span><img src="brand/logo.png" alt="" width="22" height="18"> PlantGraph is a product of Barrix, Process Safety Technologies.</span>
+    <span class="muted">Also from Barrix: <a href="https://prime.barrix.io">PRIME</a></span>
+  </div>
+</footer>
+
+<script>
+  // Revision cloud around the PSV set pressure: scallops along an ellipse.
+  (function () {
+    var cx = 428, cy = 99, rx = 60, ry = 24, n = 14, d = "";
+    for (var i = 0; i <= n; i++) {
+      var a = (i / n) * Math.PI * 2;
+      var x = (cx + rx * Math.cos(a)).toFixed(1), y = (cy + ry * Math.sin(a)).toFixed(1);
+      d += i === 0 ? "M" + x + " " + y : " A7 7 0 0 1 " + x + " " + y;
+    }
+    var c = document.getElementById("cloud");
+    if (c) c.setAttribute("d", d);
+  })();
+
+  // Receipts from the prototype's demo unit.
+  var RECEIPTS = [
+    { sum: ["14 claims", "8 accepted", "0 waiting", "0 refused"], items: [
+      ["accepted", "6 items created: V-101, P-101, E-101, PSV-101 and two lines, with their design data."],
+      ["warning", "Line 6\"-P-1001 has no start or end yet."],
+      ["warning", "Line 4\"-P-1002 has no start or end yet."],
+      ["warning", "PSV-101 is not linked to anything it protects."] ] },
+    { sum: ["10 claims", "8 accepted", "0 waiting", "1 refused"], items: [
+      ["accepted", "Lines connected: P-101 → 6\"-P-1001 → V-101 → 4\"-P-1002 → E-101. PSV-101 protects V-101."],
+      ["cleared", "All three warnings fixed by this drawing."],
+      ["refused", "V-101 \"colour = blue\": colour is not a known property."] ] },
+    { sum: ["4 claims", "3 accepted", "1 waiting", "0 refused"], items: [
+      ["confirmed", "4\"-P-1002 size 100 mm agrees with 4 in on P&ID 100-001 rev D."],
+      ["conflict", "6\"-P-1001 size: P&ID 100-001 rev D says 6 in, line list rev B says 4 in. The 4 in waits for review."] ] },
+    { sum: ["2 claims", "1 accepted", "1 waiting", "0 refused"], items: [
+      ["conflict", "PSV-101 set at 12 barg (datasheet rev C p.3) is above the MAWP of V-101, 10 barg (equipment list rev A)."],
+      ["accepted", "PSV-101 size 2 in."] ] }
+  ];
+  var esc = function (s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  function show(i) {
+    var r = RECEIPTS[i];
+    document.querySelectorAll(".docs button").forEach(function (b) {
+      b.setAttribute("aria-selected", String(Number(b.dataset.doc) === i));
+    });
+    var panel = document.getElementById("receipt");
+    panel.setAttribute("aria-labelledby", "doc-" + i);
+    panel.innerHTML = '<div class="sum">' + r.sum.map(esc).join(" · ") + "</div>" +
+      r.items.map(function (it) {
+        return '<div class="line-item"><span class="chip c-' + it[0] + '">' + it[0] + "</span><span>" + esc(it[1]) + "</span></div>";
+      }).join("");
+  }
+  document.querySelectorAll(".docs button").forEach(function (b) {
+    b.addEventListener("click", function () { show(Number(b.dataset.doc)); });
+  });
+  show(0);
+</script>
+</body></html>
